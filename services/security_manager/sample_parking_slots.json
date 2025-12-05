@@ -1,0 +1,29 @@
+{
+  "camera1": {
+    "P1": {
+      "x": 200,
+      "y": 300,
+      "description": "Left slot - Empty (no car)"
+    },
+    "P2": {
+      "x": 400,
+      "y": 300,
+      "description": "Center-left slot - CAR PARKED (Blue Honda)"
+    },
+    "P3": {
+      "x": 600,
+      "y": 300,
+      "description": "Center slot - CAR PARKED (Red Tesla) - INTRUSION TARGET"
+    },
+    "P4": {
+      "x": 800,
+      "y": 300,
+      "description": "Center-right slot - CAR PARKED (White Toyota)"
+    },
+    "P5": {
+      "x": 1000,
+      "y": 300,
+      "description": "Right slot - Empty (no car)"
+    }
+  }
+}

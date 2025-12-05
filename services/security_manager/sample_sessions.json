@@ -1,0 +1,20 @@
+{
+  "sessions": [
+    {
+      "session_id": "SESSION_001",
+      "vehicle_number": "ABC-1234",
+      "slot_id": "P1",
+      "car_make_model": "Blue Honda Civic",
+      "entry_time": "2025-11-08 09:00:00",
+      "status": "active"
+    },
+    {
+      "session_id": "SESSION_002",
+      "vehicle_number": "XYZ-5678",
+      "slot_id": "P2",
+      "car_make_model": "Red Tesla Model 3",
+      "entry_time": "2025-11-08 09:15:00",
+      "status": "active"
+    }
+  ]
+}

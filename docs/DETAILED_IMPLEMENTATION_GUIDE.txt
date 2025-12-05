@@ -1,0 +1,997 @@
+# COMPLETE SMART PARKING SYSTEM IMPLEMENTATION GUIDE
+# ULTRA-DETAILED STEP-BY-STEP DOCUMENTATION
+
+===============================================================================
+TABLE OF CONTENTS
+===============================================================================
+
+PART 1: ENTRANCE MANAGER SERVICE - COMPLETE IMPLEMENTATION
+PART 2: EXIT MANAGER SERVICE - COMPLETE IMPLEMENTATION  
+PART 3: CV SERVICES - COMPLETE IMPLEMENTATION
+PART 4: IOT GATEWAY - COMPLETE IMPLEMENTATION
+PART 5: ALLOCATION SERVICE - COMPLETE IMPLEMENTATION
+PART 6: AGENTS AND MESSAGE BUS - COMPLETE IMPLEMENTATION
+PART 7: INTEGRATION AND TESTING
+PART 8: DEPLOYMENT AND OPERATIONS
+
+===============================================================================
+PART 1: ENTRANCE MANAGER SERVICE - COMPLETE IMPLEMENTATION
+===============================================================================
+
+### 1.1 OVERVIEW AND PURPOSE
+
+The Entrance Manager Service is the first point of interaction in the parking 
+system. It handles everything that happens when a vehicle arrives at the 
+parking facility entrance.
+
+Primary Responsibilities:
+1. Detect when a vehicle arrives at the entrance
+2. Determine when the vehicle has stopped
+3. Capture the vehicle's license plate number
+4. Create a new parking session in the database
+5. Allocate a parking slot for the vehicle
+6. Generate and display a QR code for payment
+7. Control the boom gate to allow entry
+8. Log all activities and handle errors
+
+The service must handle multiple entrances simultaneously and operate 
+continuously without manual intervention.
+
+### 1.2 DIRECTORY STRUCTURE EXPLAINED
+
+services/entrance_manager/
+│
+├── __init__.py                 # Makes this directory a Python package
+│                               # Can be empty or contain package-level imports
+│
+├── config.py                   # Configuration management
+│                               # Contains database settings, timeouts, etc.
+│                               # Reads from environment variables
+│
+├── interfaces.py               # Abstract base classes (contracts)
+│                               # Defines what each component MUST implement
+│                               # Allows switching implementations easily
+│
+├── manager_impl.py             # Core business logic
+│                               # The main EntranceManager class
+│                               # Orchestrates all components
+│
+├── managers.py                 # Concrete implementations
+│                               # Actual working code for cameras, gates, etc.
+│                               # Can have multiple implementations (real vs test)
+│
+├── models.py                   # Data structures
+│                               # PlateNumber, Session, FaceId classes
+│                               # Pure data with no business logic
+│
+├── implementation.py           # Factory functions
+│                               # Creates manager instances from configuration
+│                               # Reads JSON config and builds objects
+│
+├── run_entrance.py             # Application entry point
+│                               # The script you run to start the service
+│                               # Handles command-line arguments
+│
+└── entrances.json              # Configuration file
+                                # Defines all entrances and their settings
+                                # JSON format for easy editing
+
+### 1.3 STEP 1: CREATING THE CONFIGURATION SYSTEM
+
+#### 1.3.1 Why We Need Configuration
+
+Configuration allows us to:
+- Change settings without modifying code
+- Use different settings for dev/test/production
+- Store sensitive data (passwords) in environment variables
+- Make the system flexible and adaptable
+
+#### 1.3.2 config.py - Complete Implementation
+
+```python
+# File: services/entrance_manager/config.py
+
+"""Configuration management for entrance manager service.
+
+This module handles all configuration for the entrance manager, including:
+- Database connection settings
+- Timeout values
+- Environment-specific settings
+"""
+
+from __future__ import annotations  # Allows using class name in type hints before definition
+
+import os
+import urllib.parse
+from dataclasses import dataclass
+from functools import lru_cache
+
+
+@dataclass
+class DatabaseConfig:
+    """Database configuration settings.
+    
+    A dataclass automatically creates __init__, __repr__, and other methods.
+    This makes it easy to create configuration objects with named parameters.
+    """
+    
+    # Default values for database connection
+    host: str = "127.0.0.1"              # Database server address
+    port: int = 5432                     # PostgreSQL default port
+    database: str = "parking_db"         # Database name
+    username: str = "parking_manager"    # Database user
+    password: str = "Parking@7812"       # Database password
+    
+    @property
+    def connection_string(self) -> str:
+        """Generate PostgreSQL connection string.
+        
+        The @property decorator makes this method accessible like an attribute.
+        Example: config.connection_string instead of config.connection_string()
+        
+        Returns:
+            Formatted connection string like:
+            postgresql://user:pass@host:port/database
+        """
+        # URL-encode the password to handle special characters like @
+        # quote() converts special chars to %XX format
+        encoded_password = urllib.parse.quote(self.password, safe='')
+        
+        # Build connection string
+        return f"postgresql://{self.username}:{encoded_password}@{self.host}:{self.port}/{self.database}"
+
+
+@dataclass
+class EntranceConfig:
+    """Main entrance manager configuration.
+    
+    This is the top-level configuration object that contains all settings.
+    """
+    
+    database: DatabaseConfig            # Database settings
+    environment: str = "development"    # Current environment (dev/test/prod)
+    
+    # You can add more configuration here:
+    # mqtt_broker: str = "localhost"
+    # log_level: str = "INFO"
+    # etc.
+
+
+def load_config() -> EntranceConfig:
+    """Load configuration from environment variables.
+    
+    This function reads environment variables and creates a config object.
+    If environment variables are not set, it uses default values.
+    
+    Environment Variables:
+        DB_HOST: Database host address
+        DB_PORT: Database port number
+        DB_NAME: Database name
+        DB_USER: Database username
+        DB_PASSWORD: Database password
+        ENVIRONMENT: Current environment (development/production)
+    
+    Returns:
+        EntranceConfig object with all settings
+    """
+    return EntranceConfig(
+        database=DatabaseConfig(
+            # os.getenv(key, default) returns env var or default if not set
+            host=os.getenv("DB_HOST", "127.0.0.1"),
+            port=int(os.getenv("DB_PORT", "5432")),  # Convert to int
+            database=os.getenv("DB_NAME", "parking_db"),
+            username=os.getenv("DB_USER", "parking_manager"),
+            password=os.getenv("DB_PASSWORD", "Parking@7812")
+        ),
+        environment=os.getenv("ENVIRONMENT", "development")
+    )
+
+
+@lru_cache(maxsize=1)
+def get_config() -> EntranceConfig:
+    """Get cached configuration instance.
+    
+    @lru_cache caches the result so config is loaded only once.
+    maxsize=1 means cache only one result (we only have one config).
+    
+    This is important because:
+    1. Loading config multiple times is wasteful
+    2. We want consistent config across the application
+    3. Environment variables won't change during runtime
+    
+    Returns:
+        Cached EntranceConfig instance
+    """
+    return load_config()
+```
+
+#### 1.3.3 How Configuration is Used
+
+```python
+# In any file, import and use config:
+from .config import get_config
+
+# Get configuration (cached, so fast)
+config = get_config()
+
+# Access database settings
+db_url = config.database.connection_string
+print(f"Connecting to: {db_url}")
+
+# Check environment
+if config.environment == "production":
+    # Use production settings
+    pass
+```
+
+### 1.4 STEP 2: DEFINING INTERFACES
+
+#### 1.4.1 Why Interfaces Matter
+
+Interfaces (Abstract Base Classes in Python) define "contracts":
+- What methods a class MUST implement
+- What parameters those methods take
+- What they return
+- But NOT how they work internally
+
+Benefits:
+1. **Flexibility**: Swap implementations without changing other code
+2. **Testing**: Easy to create mock objects
+3. **Documentation**: Clear API definition
+4. **Type Safety**: IDE can check if you implement all methods
+
+#### 1.4.2 interfaces.py - Complete Implementation
+
+```python
+# File: services/entrance_manager/interfaces.py
+
+"""Interface definitions for entrance manager components.
+
+This module defines abstract base classes (interfaces) for all major components.
+These interfaces specify WHAT each component must do, but not HOW.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod  # For creating abstract classes
+from dataclasses import dataclass
+from typing import Optional, Dict, Any
+
+
+# ============================================================================
+# DATA CLASSES (Simple data containers)
+# ============================================================================
+
+@dataclass
+class EntranceConfig:
+    """Configuration for a single entrance.
+    
+    This is a simple data container (not a full config object).
+    It holds the settings for one entrance point.
+    """
+    id: str                              # Unique entrance identifier (e.g., "entrance-1")
+    camera_url: str                      # Camera stream URL (RTSP/HTTP)
+    video_path: Optional[str] = None     # Path to test video (for testing)
+    display_port: Optional[int] = None   # Display device port number
+    boom_gate_id: Optional[str] = None   # Gate hardware identifier
+
+
+# ============================================================================
+# CAMERA INTERFACE
+# ============================================================================
+
+class ICameraManager(ABC):
+    """Interface for camera operations.
+    
+    ABC (Abstract Base Class) means this cannot be instantiated directly.
+    You must create a subclass that implements all @abstractmethod methods.
+    
+    This interface supports both live cameras and video files.
+    """
+    
+    @abstractmethod
+    def connect(self) -> None:
+        """Establish connection to the camera.
+        
+        This method should:
+        1. Open the camera stream (RTSP/HTTP) or video file
+        2. Verify the connection is working
+        3. Raise an exception if connection fails
+        
+        Called once at startup.
+        
+        Raises:
+            RuntimeError: If camera cannot be opened
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def get_current_frame(self):
+        """Get the current frame from camera.
+        
+        Returns the most recent frame as a numpy array.
+        Format: BGR (Blue-Green-Red) color space.
+        Shape: (height, width, 3)
+        
+        This method is called frequently (multiple times per second).
+        It should be fast and non-blocking.
+        
+        Returns:
+            numpy.ndarray: Current frame in BGR format
+            
+        Raises:
+            RuntimeError: If frame cannot be captured
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def record_clip(self, duration_sec: int, output_path: Optional[str] = None) -> str:
+        """Record a video clip.
+        
+        Used for incident recording or evidence collection.
+        Records from the current moment for the specified duration.
+        
+        Args:
+            duration_sec: How many seconds to record
+            output_path: Where to save the video (optional)
+                        If None, creates a temporary file
+        
+        Returns:
+            str: Path to the saved video file
+            
+        Raises:
+            RuntimeError: If recording fails
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def release(self) -> None:
+        """Release camera resources.
+        
+        Called when shutting down or switching cameras.
+        Should clean up connections, close files, free memory.
+        
+        This method should not raise exceptions.
+        """
+        raise NotImplementedError
+
+
+# ============================================================================
+# DISPLAY INTERFACE
+# ============================================================================
+
+class IDisplayManager(ABC):
+    """Interface for displaying information to users.
+    
+    The display shows QR codes and parking information to drivers.
+    Could be a physical display, web interface, or console output.
+    """
+    
+    @abstractmethod
+    def show_qr(self, url: str, session_id: int, slot_id: Optional[str]) -> None:
+        """Display QR code and parking information.
+        
+        Shows the generated QR code along with session and slot information.
+        The driver scans this QR code to link their Telegram account.
+        
+        Args:
+            url: The Telegram bot deep link URL to encode in QR
+            session_id: Database session ID for this parking session
+            slot_id: Allocated parking slot ID (may be None if allocation failed)
+        
+        The display should remain visible for several seconds.
+        """
+        raise NotImplementedError
+
+
+# ============================================================================
+# BOOM GATE INTERFACE
+# ============================================================================
+
+class IBoomGateManager(ABC):
+    """Interface for controlling boom gate (barrier).
+    
+    The boom gate physically controls vehicle access.
+    Safety is critical - gates must not close on vehicles.
+    """
+    
+    @abstractmethod
+    def raise_barrier(self) -> None:
+        """Open the boom gate (raise barrier).
+        
+        Sends signal to gate hardware to open.
+        Should wait for confirmation that gate is fully open.
+        
+        Safety considerations:
+        - Check for obstacles before opening
+        - Ensure gate is not already moving
+        - Handle hardware failures gracefully
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def lower_barrier(self) -> None:
+        """Close the boom gate (lower barrier).
+        
+        Sends signal to gate hardware to close.
+        CRITICAL: Must verify no vehicle is under the gate!
+        
+        Safety considerations:
+        - Check for obstacles before closing
+        - Stop immediately if obstacle detected
+        - Have emergency stop mechanism
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    def open_and_close_after_delay(self, delay_sec: int) -> None:
+        """Open gate, wait, then close it.
+        
+        Common operation: open gate, let vehicle pass, close gate.
+        
+        Args:
+            delay_sec: How long to wait before closing
+        
+        The delay should be long enough for vehicle to pass,
+        but not so long that unauthorized vehicles can enter.
+        """
+        raise NotImplementedError
+
+
+# ============================================================================
+# QR GENERATOR INTERFACE
+# ============================================================================
+
+class IQRGenerator(ABC):
+    """Interface for generating QR codes.
+    
+    QR codes link drivers' phones to their parking sessions.
+    """
+    
+    @abstractmethod
+    def generate(self, session_id: int, plate_text: str) -> str:
+        """Generate QR code URL for a parking session.
+        
+        Creates a Telegram bot deep link URL that includes the session ID.
+        When scanned, opens Telegram and links the session to user's account.
+        
+        Args:
+            session_id: Database session ID
+            plate_text: Vehicle license plate number
+        
+        Returns:
+            str: Telegram deep link URL (e.g., "https://t.me/bot?start=12345")
+        
+        URL format: https://t.me/{bot_username}?start={session_id}
+        """
+        raise NotImplementedError
+
+
+# ============================================================================
+# MAIN ENTRANCE MANAGER INTERFACE
+# ============================================================================
+
+class IEntranceManager(ABC):
+    """Interface for the main entrance manager.
+    
+    This is the top-level interface that orchestrates all components.
+    """
+    
+    @abstractmethod
+    def load_config(self, path: str) -> None:
+        """Load configuration from file.
+        
+        Args:
+            path: Path to JSON configuration file
+        """
+        raise NotImplementedError
+
+    @abstractmethod
+    async def process_next_vehicle(self, entrance_id: str) -> Dict[str, Any]:
+        """Process one vehicle through the entrance.
+        
+        This is the main method that handles the entire entrance flow:
+        1. Detect vehicle arrival
+        2. Wait for vehicle to stop
+        3. Capture license plate
+        4. Create session
+        5. Allocate parking slot
+        6. Generate and show QR code
+        7. Open gate
+        
+        Args:
+            entrance_id: Which entrance is processing (for multi-entrance setups)
+        
+        Returns:
+            Dict with keys:
+                ok (bool): Whether operation succeeded
+                message (str): Status message
+                session_id (int): Created session ID (if successful)
+                plate (str): Detected plate number (if successful)
+                slot_id (str): Allocated slot (if successful)
+                qr_url (str): Generated QR URL (if successful)
+        """
+        raise NotImplementedError
+
+
+# ============================================================================
+# ALLOCATION SERVICE INTERFACE
+# ============================================================================
+
+class IAllocationService(ABC):
+    """Interface for parking slot allocation.
+    
+    Manages which slots are available and assigns them to sessions.
+    """
+    
+    @abstractmethod
+    def allocate_slot(self, session_id: int) -> Optional[str]:
+        """Allocate a parking slot for a session.
+        
+        Finds an available slot and assigns it to the session.
+        Updates database to mark slot as assigned.
+        
+        Args:
+            session_id: Session ID that needs a slot
+        
+        Returns:
+            str: Slot ID if successful
+            None: If no slots available
+        
+        The allocation should be:
+        - Atomic (no race conditions)
+        - Consistent (one slot per session)
+        - Efficient (fast lookup)
+        """
+        raise NotImplementedError
+```
+
+#### 1.4.3 Understanding Abstract Methods
+
+```python
+# THIS WILL NOT WORK - Cannot instantiate abstract class:
+camera = ICameraManager()  # ERROR!
+
+# YOU MUST CREATE A SUBCLASS:
+class MyCameraManager(ICameraManager):
+    def connect(self):
+        # Implementation here
+        pass
+    
+    def get_current_frame(self):
+        # Implementation here
+        pass
+    
+    # ... implement ALL abstract methods
+
+# NOW YOU CAN USE IT:
+camera = MyCameraManager()  # OK!
+```
+
+### 1.5 STEP 3: IMPLEMENTING CONCRETE CLASSES
+
+#### 1.5.1 managers.py - Camera Manager Implementation
+
+```python
+# File: services/entrance_manager/managers.py
+
+"""Concrete implementations of entrance manager interfaces.
+
+This module provides working implementations of all interfaces.
+These are the actual classes that do the real work.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+import tempfile
+from pathlib import Path
+from typing import Optional
+
+import cv2  # OpenCV for video/image processing
+
+from .interfaces import ICameraManager, IDisplayManager, IBoomGateManager, IQRGenerator
+
+
+# ============================================================================
+# CAMERA MANAGER - For Live Cameras
+# ============================================================================
+
+class CameraManager(ICameraManager):
+    """Camera manager for live camera streams (RTSP/HTTP).
+    
+    Handles real-time video streams from IP cameras or webcams.
+    Supports:
+    - RTSP streams (rtsp://...)
+    - HTTP streams (http://...)
+    - USB cameras (0, 1, 2, ...)
+    """
+    
+    def __init__(self, url: str):
+        """Initialize camera manager.
+        
+        Args:
+            url: Camera stream URL or device index
+                Examples:
+                - "rtsp://192.168.1.100:554/stream1"
+                - "http://camera.local/video"
+                - "0" for first USB camera
+        """
+        self.url = url
+        self.cap: Optional[cv2.VideoCapture] = None
+    
+    def connect(self) -> None:
+        """Open connection to camera stream.
+        
+        Uses OpenCV's VideoCapture to open the stream.
+        VideoCapture can handle many formats automatically.
+        
+        Raises:
+            RuntimeError: If camera cannot be opened
+        """
+        # Create VideoCapture object
+        # This tries to open the stream/device
+        self.cap = cv2.VideoCapture(self.url)
+        
+        # Check if opened successfully
+        if not self.cap or not self.cap.isOpened():
+            raise RuntimeError(f"Failed to open camera: {self.url}")
+        
+        # Optional: Set properties for better performance
+        # self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)  # Reduce latency
+        # self.cap.set(cv2.CAP_PROP_FPS, 30)         # Set frame rate
+    
+    def get_current_frame(self):
+        """Read current frame from camera.
+        
+        Returns the most recent frame from the camera buffer.
+        
+        Returns:
+            numpy.ndarray: Frame in BGR format, shape (height, width, 3)
+        
+        Raises:
+            RuntimeError: If camera is not connected or read fails
+        """
+        # Check if camera is connected
+        if not self.cap:
+            raise RuntimeError("Camera is not connected")
+        
+        # Read frame
+        # ok: boolean indicating success
+        # frame: numpy array with image data
+        ok, frame = self.cap.read()
+        
+        if not ok:
+            raise RuntimeError("Failed to read frame")
+        
+        return frame
+    
+    def record_clip(self, duration_sec: int, output_path: Optional[str] = None) -> str:
+        """Record video clip from camera.
+        
+        Records from current moment for specified duration.
+        Saves as MP4 or AVI file.
+        
+        Args:
+            duration_sec: Recording duration in seconds
+            output_path: Where to save (None = temp file)
+        
+        Returns:
+            str: Path to saved video file
+        
+        Raises:
+            RuntimeError: If recording fails
+        """
+        # Ensure camera is connected
+        if not self.cap or not self.cap.isOpened():
+            self.connect()
+        
+        # Get first frame to determine video properties
+        ok, frame = self.cap.read()
+        if not ok or frame is None:
+            raise RuntimeError("Failed to read initial frame for recording")
+        
+        # Get frame dimensions
+        height, width = frame.shape[:2]
+        
+        # Get camera FPS (frames per second)
+        fps = self.cap.get(cv2.CAP_PROP_FPS)
+        if not fps or fps <= 0:
+            fps = 20.0  # Default if FPS unknown
+        
+        # Determine output path
+        if output_path is None:
+            # Create temporary file
+            tmp = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
+            output_path = tmp.name
+            tmp.close()
+        
+        # Create VideoWriter for saving
+        # FourCC code specifies video codec
+        fourcc = cv2.VideoWriter_fourcc(*"mp4v")  # MP4 codec
+        writer = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
+        
+        # Check if writer opened successfully
+        if not writer.isOpened():
+            # Fallback to AVI format
+            output_path = output_path.replace(".mp4", ".avi")
+            fourcc = cv2.VideoWriter_fourcc(*"MJPG")  # MJPEG codec
+            writer = cv2.VideoWriter(output_path, fourcc, fps, (width, height))
+            
+            if not writer.isOpened():
+                raise RuntimeError("Failed to open VideoWriter for recording")
+        
+        # Write first frame
+        writer.write(frame)
+        
+        # Calculate end time
+        end_time = time.time() + max(0, duration_sec)
+        
+        # Record until duration elapsed
+        while time.time() < end_time:
+            ok, frame = self.cap.read()
+            if not ok or frame is None:
+                break
+            writer.write(frame)
+        
+        # Clean up
+        writer.release()
+        
+        return output_path
+    
+    def release(self) -> None:
+        """Release camera resources.
+        
+        Closes camera connection and frees memory.
+        Safe to call multiple times.
+        """
+        try:
+            if self.cap:
+                self.cap.release()
+        finally:
+            self.cap = None
+
+
+# ============================================================================
+# VIDEO CAMERA MANAGER - For Testing with Video Files
+# ============================================================================
+
+class VideoCameraManager(ICameraManager):
+    """Camera manager that reads from video file instead of live camera.
+    
+    Used for testing and development when live cameras are not available.
+    Loops video when it reaches the end.
+    """
+    
+    def __init__(self, video_path: str):
+        """Initialize video camera manager.
+        
+        Args:
+            video_path: Path to video file (MP4, AVI, etc.)
+        """
+        self.video_path = video_path
+        self.cap: Optional[cv2.VideoCapture] = None
+    
+    def connect(self) -> None:
+        """Open video file.
+        
+        Raises:
+            RuntimeError: If video file not found or cannot be opened
+        """
+        # Check file exists
+        if not os.path.isfile(self.video_path):
+            raise RuntimeError(f"Video not found: {self.video_path}")
+        
+        # Open video file
+        self.cap = cv2.VideoCapture(self.video_path)
+        
+        if not self.cap or not self.cap.isOpened():
+            raise RuntimeError(f"Failed to open video: {self.video_path}")
+    
+    def _ensure_open(self) -> None:
+        """Ensure video is open, reconnect if needed."""
+        if not self.cap or not self.cap.isOpened():
+            self.connect()
+    
+    def get_current_frame(self):
+        """Get current frame from video.
+        
+        Automatically loops to beginning when video ends.
+        This simulates continuous camera feed.
+        
+        Returns:
+            numpy.ndarray: Current frame
+        """
+        self._ensure_open()
+        
+        # Try to read frame
+        ok, frame = self.cap.read()
+        
+        if not ok or frame is None:
+            # Reached end of video - loop to start
+            self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+            ok, frame = self.cap.read()
+            
+            if not ok or frame is None:
+                raise RuntimeError("Failed to read frame from video")
+        
+        return frame
+    
+    def record_clip(self, duration_sec: int, output_path: Optional[str] = None) -> str:
+        """Record clip from video file.
+        
+        Similar to live camera recording, but from video file source.
+        """
+        self._ensure_open()
+        
+        # Get video properties
+        fps = self.cap.get(cv2.CAP_PROP_FPS) or 20.0
+        
+        # Get first frame
+        ok, frame = self.cap.read()
+        if not ok or frame is None:
+            raise RuntimeError("Failed to read initial frame")
+        
+        h, w = frame.shape[:2]
+        
+        # Create output path
+        if output_path is None:
+            tmp = tempfile.NamedTemporaryFile(suffix=".avi", delete=False)
+            output_path = tmp.name
+            tmp.close()
+        
+        # Create writer
+        fourcc = cv2.VideoWriter_fourcc(*"MJPG")
+        writer = cv2.VideoWriter(output_path, fourcc, fps, (w, h))
+        
+        # Write first frame
+        writer.write(frame)
+        
+        # Record for duration
+        end_time = time.time() + max(0, duration_sec)
+        while time.time() < end_time:
+            ok, frame = self.cap.read()
+            
+            if not ok or frame is None:
+                # Loop video
+                self.cap.set(cv2.CAP_PROP_POS_FRAMES, 0)
+                ok, frame = self.cap.read()
+                if not ok or frame is None:
+                    break
+            
+            writer.write(frame)
+        
+        writer.release()
+        return output_path
+    
+    def release(self) -> None:
+        """Release video file resources."""
+        try:
+            if self.cap:
+                self.cap.release()
+        finally:
+            self.cap = None
+
+
+# ============================================================================
+# DISPLAY MANAGER - Console Output (for now)
+# ============================================================================
+
+class DisplayManager(IDisplayManager):
+    """Simple display manager that prints to console.
+    
+    In production, this would control a physical display screen.
+    For now, it just prints to terminal for testing.
+    """
+    
+    def show_qr(self, url: str, session_id: int, slot_id: Optional[str]) -> None:
+        """Display QR code information to console.
+        
+        Args:
+            url: QR code URL (Telegram deep link)
+            session_id: Session ID
+            slot_id: Allocated slot (may be None)
+        """
+        print("=" * 40)
+        print("      PARKING INFORMATION")
+        print("=" * 40)
+        print(f"Session ID: {session_id}")
+        
+        if slot_id:
+            print(f"Assigned Slot: {slot_id}")
+        else:
+            print("Assigned Slot: (allocation failed)")
+        
+        print(f"\nQR Code URL:")
+        print(f"{url}")
+        print("=" * 40)
+        print("Scan QR code to link your Telegram account")
+        print("=" * 40)
+
+
+# ============================================================================
+# BOOM GATE MANAGER - Simulated Control
+# ============================================================================
+
+class BoomGateManager(IBoomGateManager):
+    """Boom gate manager with simulated control.
+    
+    In production, this would send commands to real gate hardware
+    via MQTT, serial port, or other protocol.
+    For now, it simulates gate operation with print statements.
+    """
+    
+    def raise_barrier(self) -> None:
+        """Simulate opening the barrier."""
+        print("[BOOM GATE] 🚧 Opening barrier...")
+        print("[BOOM GATE] ⬆️  Barrier is UP")
+    
+    def lower_barrier(self) -> None:
+        """Simulate closing the barrier."""
+        print("[BOOM GATE] 🚧 Closing barrier...")
+        print("[BOOM GATE] ⬇️  Barrier is DOWN")
+    
+    def open_and_close_after_delay(self, delay_sec: int) -> None:
+        """Open gate, wait, then close it.
+        
+        Args:
+            delay_sec: Seconds to wait before closing
+        """
+        print(f"[BOOM GATE] 🚗 Opening gate for {delay_sec} seconds...")
+        
+        # Open gate
+        self.raise_barrier()
+        
+        # Wait for vehicle to pass
+        time.sleep(delay_sec)
+        
+        # Close gate
+        self.lower_barrier()
+        
+        print("[BOOM GATE] ✅ Gate cycle complete")
+
+
+# ============================================================================
+# QR GENERATOR - Telegram Deep Link Creator
+# ============================================================================
+
+class QRGenerator(IQRGenerator):
+    """QR code generator for Telegram bot integration.
+    
+    Creates deep links that open Telegram bot with session ID.
+    When user clicks/scans, Telegram opens with bot started.
+    """
+    
+    def __init__(self, bot_username: Optional[str] = None):
+        """Initialize QR generator.
+        
+        Args:
+            bot_username: Telegram bot username (without @)
+                         If None, reads from environment variable
+        """
+        # Get bot username from parameter or environment
+        self.bot_username = bot_username or os.getenv("TELEGRAM_BOT_USERNAME", "your_bot")
+    
+    def generate(self, session_id: int, plate_text: str) -> str:
+        """Generate Telegram deep link URL.
+        
+        Creates URL format: https://t.me/{bot}?start={session_id}
+        
+        When clicked:
+        1. Opens Telegram app
+        2. Opens chat with bot
+        3. Sends /start command with session_id parameter
+        4. Bot receives session_id and links to user
+        
+        Args:
+            session_id: Database session ID
+            plate_text: Vehicle plate (not used in URL, but available for future use)
+        
+        Returns:
+            str: Telegram deep link URL
+        """
+        return f"https://t.me/{self.bot_username}?start={session_id}"
+```
+
+[To be continued... This is getting very long. Would you like me to continue with the remaining sections?]

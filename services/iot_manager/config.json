@@ -1,0 +1,19 @@
+{
+  "wifi": {
+    "ssid": "Your_WiFi_Name",
+    "password": "Your_WiFi_Password"
+  },
+  "mqtt": {
+    "broker": "mqtt.eclipseprojects.io",
+    "topic": "parking/status",
+    "client_id": "PicoW_ParkingSystem"
+  },
+  "sensors": [
+    { "lot_id": 1, "name": "A1", "trig": 3, "echo": 2, "status": "empty" },
+    { "lot_id": 2, "name": "A2", "trig": 5, "echo": 4, "status": "empty" },
+    { "lot_id": 3, "name": "A3", "trig": 7, "echo": 6, "status": "empty" }
+  ],
+  "threshold_cm": 15,
+  "interval": 2
+}
+

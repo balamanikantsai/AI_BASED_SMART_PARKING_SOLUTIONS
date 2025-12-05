@@ -1,0 +1,122 @@
+{
+  "total_analyses": 3,
+  "analyses": [
+    {
+      "timestamp": "2025-12-01T19:27:56.498266",
+      "thread_id": 1,
+      "camera_id": "video_1",
+      "frame_number": 60,
+      "parking_slot_id": "P1",
+      "session_id": 1,
+      "person_bbox": {
+        "x1": 233.07472229003906,
+        "y1": 169.47293090820312,
+        "x2": 395.7789306640625,
+        "y2": 487.2453918457031
+      },
+      "car_bbox": {
+        "x1": 71.00238037109375,
+        "y1": 143.77593994140625,
+        "x2": 467.5643310546875,
+        "y2": 394.778564453125
+      },
+      "face_matching": {
+        "max_similarity": 0.0,
+        "threshold": 0.6,
+        "match_found": false
+      },
+      "depth_analysis": {
+        "are_close": true,
+        "explanation": "The person is walking directly next to the blue car, with their body partially occluding the car's side. Both objects appear to be on the same depth plane in the foreground, and the person is within arm's reach of the car.",
+        "api_time": 7.3295862674713135,
+        "prep_time": 0.26920151710510254
+      },
+      "behavior_analysis": {
+        "behavior": "The person is walking past the blue car parked in slot P1. They are in mid-stride, moving from left to right across the parking lot, with their body oriented in the direction of travel.",
+        "threat_level": "none",
+        "threat_description": "No threat detected. The person is merely walking through the parking lot and shows no signs of interacting with the vehicle, such as touching it, looking inside, or attempting to break in. Their posture and movement are consistent with simply traversing the area.",
+        "api_time": 5.770318984985352,
+        "prep_time": 0.03068709373474121
+      },
+      "marked_image_path": "vlm_analysis_output/marked_thread_01.jpg"
+    },
+    {
+      "timestamp": "2025-12-01T19:28:32.860361",
+      "thread_id": 2,
+      "camera_id": "video_1",
+      "frame_number": 90,
+      "parking_slot_id": "P2",
+      "session_id": 2,
+      "person_bbox": {
+        "x1": 424.4288330078125,
+        "y1": 136.4847869873047,
+        "x2": 497.1353759765625,
+        "y2": 390.08514404296875
+      },
+      "car_bbox": {
+        "x1": 472.2469787597656,
+        "y1": 140.7623291015625,
+        "x2": 830.5638427734375,
+        "y2": 435.136962890625
+      },
+      "face_matching": {
+        "max_similarity": 0.47455710055257294,
+        "threshold": 0.6,
+        "match_found": false
+      },
+      "depth_analysis": {
+        "are_close": true,
+        "explanation": "The person (green dot) is standing directly adjacent to the red car (blue dot) on its driver's side. They appear to be on the same depth plane and are within immediate physical proximity, indicating they are very close in 3D space.",
+        "api_time": 7.74019455909729,
+        "prep_time": 0.012098550796508789
+      },
+      "behavior_analysis": {
+        "behavior": "The person is walking in a parking aisle, moving past the red car (P2). Their body posture indicates they are in motion and not interacting with the vehicle.",
+        "threat_level": "none",
+        "threat_description": "No threat detected. The person is simply walking through the parking lot, appearing to move past the red vehicle without any direct interaction, suspicious actions, or visible tools.",
+        "api_time": 7.101173639297485,
+        "prep_time": 0.013593196868896484
+      },
+      "marked_image_path": "vlm_analysis_output/marked_thread_02.jpg"
+    },
+    {
+      "timestamp": "2025-12-01T19:29:15.700055",
+      "thread_id": 2,
+      "camera_id": "video_1",
+      "frame_number": 120,
+      "parking_slot_id": "P2",
+      "session_id": 2,
+      "person_bbox": {
+        "x1": 411.2964782714844,
+        "y1": 149.70941162109375,
+        "x2": 511.2021789550781,
+        "y2": 432.62371826171875
+      },
+      "car_bbox": {
+        "x1": 506.0623779296875,
+        "y1": 141.291259765625,
+        "x2": 830.444580078125,
+        "y2": 435.6514892578125
+      },
+      "face_matching": {
+        "max_similarity": 0.24665671429148434,
+        "threshold": 0.6,
+        "match_found": false
+      },
+      "depth_analysis": {
+        "are_close": true,
+        "explanation": "The person is standing directly adjacent to the front-left side of the red car, well within touching distance. They appear to be on the same depth plane, and the proximity suggests direct interaction with the vehicle, possibly getting in or out as the car door seems slightly open.",
+        "api_time": 7.1675238609313965,
+        "prep_time": 0.014800786972045898
+      },
+      "behavior_analysis": {
+        "behavior": "The person is walking next to the red car (P2), with the driver's side door appearing to be ajar. They seem to be in the process of entering or exiting the vehicle.",
+        "threat_level": "none",
+        "threat_description": "The presence of the person next to the red car, combined with the open driver's door, strongly suggests they are either the owner or an authorized user getting into or out of the vehicle. There are no suspicious actions, tools, or postures indicating a security threat.",
+        "api_time": 7.672608137130737,
+        "prep_time": 0.01877307891845703
+      },
+      "marked_image_path": "vlm_analysis_output/marked_thread_02.jpg"
+    }
+  ]
+}

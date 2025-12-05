@@ -1,0 +1,11 @@
+{
+  "entrances": [
+    {
+      "id": "entrance-video-demo",
+      "camera_url": "",
+      "video_path": "C:\\Users\\perso\\OneDrive\\Documents\\capstone\\tests\\data\\entrance_manager\\video.mp4",
+      "display_port": 8010,
+      "boom_gate_id": "gate-demo"
+    }
+  ]
+}

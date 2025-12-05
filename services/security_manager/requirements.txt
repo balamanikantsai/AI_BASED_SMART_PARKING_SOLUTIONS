@@ -1,0 +1,14 @@
+# Core Dependencies
+opencv-python==4.8.0.76
+numpy==1.24.3
+ultralytics==8.0.196
+deepface==0.0.79
+tensorflow==2.13.0
+shapely==2.0.1
+Pillow==10.0.0
+requests==2.31.0
+python-dotenv==1.0.0
+
+# Additional dependencies (may be required by the above)
+scipy==1.11.2
+matplotlib==3.7.2

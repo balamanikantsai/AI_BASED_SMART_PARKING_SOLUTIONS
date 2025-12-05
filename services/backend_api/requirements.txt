@@ -1,0 +1,10 @@
+fastapi>=0.110
+uvicorn[standard]>=0.23
+pydantic>=2.4
+python-dotenv>=1.0
+requests>=2.31
+psycopg[binary]>=3.2
+pymongo>=4.8
+python-multipart>=0.0.20
+python-telegram-bot>=20
+paho-mqtt>=1.6
